@@ -1,10 +1,10 @@
 # Browser Automation Tools Bundle
 
-[![Skill](https://img.shields.io/badge/skill-super--auto--web--toolpack%20v2.0.0-4a7dff)](./super-auto-web-toolpack/SKILL.md)
+[![Skill](https://img.shields.io/badge/skill-super--auto--web--toolpack%20v2.1.0-4a7dff)](./super-auto-web-toolpack/SKILL.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](./super-auto-web-toolpack/requirements.txt)
 [![license](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 
-> 基于开源浏览器自动化工具整合的个人使用版 SKILL。当前收录 **`super-auto-web-toolpack` v2.0.0**：
+> 基于开源浏览器自动化工具整合的个人使用版 SKILL。当前收录 **`super-auto-web-toolpack` v2.1.0**（`SKILL.md` 已标注由 `webdata-harvest` 2.0.0 接替，本版保留作历史参考）：
 > 分层网页抓取 + 微信小程序单列工具链，按成本递增自动升级反爬对抗等级。
 
 ## 分层策略
@@ -36,7 +36,7 @@
 super-auto-web-toolpack/
   SKILL.md  requirements.txt
   scripts/     # detect / fetch / tiers / benchmark / stealth_check / selftest / doctor / mp_*
-  references/  # tiers · adapters · miniprogram · compliance · benchmark-findings
+  references/  # tiers · adapters · miniprogram · compliance · benchmark-findings · login-state
   assets/      # site_profile 示例
 ```
 
@@ -74,7 +74,7 @@ python super-auto-web-toolpack/scripts/doctor.py           # 环境自检
 
 ## 版本
 
-`super-auto-web-toolpack` **v2.0.0**（本次同步：`SKILL.md`、`references/miniprogram.md`、`scripts/mp_automator.py` 等，并清理了误提交的 `__pycache__`）
+`super-auto-web-toolpack` **v2.1.0**：新增登录态接管章节与 `references/login-state.md`（原生 msedge + 独立 profile + 固定 CDP 端口，人工登录后 `connect_over_cdp` 冷附着；关键 cookie 判据、频控页停手、profile 不入包）；`SKILL.md` 顶部标注由 `webdata-harvest` 2.0.0 接替。
 
 ## License
 

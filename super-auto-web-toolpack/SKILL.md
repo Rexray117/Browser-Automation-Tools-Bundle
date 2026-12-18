@@ -3,13 +3,17 @@ name: super-auto-web-toolpack
 description: "分层网页与小程序数据抓取工具包。网页按成本递增自动升级反爬对抗等级：T0 curl_cffi（TLS/JA3 指纹直连，默认从这层起步）→ T1 patchright（补丁版 Playwright，JS 渲染/挑战层）→ T2 强指纹浏览器（cloakbrowser / camoufox）；硬拦截（Cloudflare/DataDome/Akamai/五秒盾）与软限制（内容降级、需 JS、响应过慢）均触发升级。微信小程序单列 W 层：W0 包盘点（只读）→ W1 官方 SDK miniprogram-automator → W2 MITM 抓包（mitmproxy，含凭据脱敏）→ W3 反编译适配与静态接口提取。内置反爬信号检测、站点画像记忆、同域限速、robots.txt 预检、耗时相对基线。当需要抓取网页数据、被反爬拦截、页面需 JS 渲染、被限流、返回内容不完整、或数据在微信小程序（wx.request 接口）里时使用。"
 display_name: "Super auto-web toolpack"
 display_name_en: "Super auto-web toolpack"
-version: 2.0.1
+version: 2.1.0
 agent_created: true
 license: MIT
 tags: [web-scraping, scraping, crawler, anti-bot, patchright, curl_cffi, cloakbrowser, camoufox, cloudflare, data-extraction, miniprogram, wechat, wxapkg, mitmproxy, 网页抓取, 爬虫, 反爬, 数据采集, 分层降级, 微信小程序, 抓包, 反编译, super-auto-web-toolpack]
 ---
 
 # Super auto-web toolpack · 分层网页抓取工具包
+
+> ⚠️ **已由 `webdata-harvest`（2.0.0）取代。** 新技能在 T0–T2 之上把**登录态 CDP 附着正式定义为 T3 层**
+> （`scripts/t3_login.py`、`fetch.py --only-tier 3 --cdp …`），并补齐限速器、字段闸门、证据链、
+> 价格来源标注、站点 cookbook。新任务请直接用 `webdata-harvest`；本技能保留作历史参考。
 
 **核心模型：成本递增的四级降级链。永远先试最轻的手段，被拦再升。**
 
@@ -173,6 +177,29 @@ python <SKILL_DIR>/scripts/fetch.py --urls-file urls.txt [选项]
 10. **判慢用相对基线，不要设固定阈值给浏览器层。** 浏览器层本身就要 5–8 秒，固定阈值必然误报。工具默认按「本站该层历史中位数 × 3」判断，冷启动才回退固定值。用 `--baselines` 可查看当前基线。
 11. **命中挑战页要先等，别急着报"被拦"。** 实测 Cloudflare Turnstile 的非交互挑战**约 9 秒后自动放行**。工具默认最多等 15 秒（`--challenge-wait`）。等太短会把"慢放行"误报成"被拦"，导致白白升级到更重的层级——这类误判比漏报更贵。
 12. **T2 不一定比 T1 强。** 实测 GSMArena + DXOMARK：T1 patchright 成功率并列最高、**快 2–4 倍**、内容量并列最高。T2 是"T1 失败时的备选"，不是"更强的 T1"。**顺序永远是 T1 → T2。**
+13. **登录必须由人在原生浏览器里完成，脚本只在登录之后 CDP 冷附着。** 用 `launch_persistent_context` 起的浏览器让人登录，会被风控识别：点「登录」静默无反应、`navigator.webdriver === true`、同窗口 CDP 报 `net::ERR_ABORTED; maybe frame was detached`、随后 `Connection closed while reading from the driver`。正确姿势见下节与 `references/login-state.md`。
+
+---
+
+## 登录态接管（T3 的正确做法）
+
+一句话：**原生 msedge + 独立 profile + 固定端口 → 人扫码 → 脚本 `connect_over_cdp` 冷附着。**
+一个平台一个 profile 一个端口（淘宝 9333 / 京东 9351 / 拼多多 9361 / 抖音 9371），一次只驱动一只浏览器。
+
+```bash
+"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" \
+  --remote-debugging-port=9333 \
+  --user-data-dir="<ABS>/data/cache/tmall_profile" \
+  --no-first-run --new-window "https://www.taobao.com"
+# 用户完成扫码后，脚本再 connect_over_cdp("http://127.0.0.1:9333")，不要由脚本发起登录
+```
+
+- **成功判据只看关键 cookie 名**，不看页面文案：淘宝 `tracknick` + `_tb_token_`、京东 `thor` + `pin`、拼多多 `pdd_user_uin`、抖音 `sessionid`。
+- **登录态不免疫频控**：京东登录齐全仍会返回「PC频控页 / 京东验证」。命中即当天停手，并记入站点画像 `risk`。
+- **挂起页会拖垮整只浏览器**（`search.jd.com`、`s.taobao.com/search`）：用 `wait_until="commit"` + 短 `timeout`；卡死后按 profile 精确杀进程、删 `Singleton*`、重开。
+- **profile 目录是敏感物**：含登录 cookie，必须排除出 git / 安装包 / 分享包；禁止导出 `storage_state` 或复制 cookie。
+
+> 📖 实测证据、卡死恢复步骤、以及「抖音商城明确拒绝自动化登录」这类死路的处置，见 `references/login-state.md`
 
 ---
 
@@ -187,6 +214,11 @@ python <SKILL_DIR>/scripts/fetch.py --urls-file urls.txt [选项]
 | 用 `--only-tier 0` 抓 SPA | 拿到空壳，误以为"没数据" | 用默认分层，或 `--require` 断言内容 |
 | 命中验证码后循环重试 | 加速封禁 | 停下来，交人工，或换代理/降频 |
 | 用 `--min-interval 0` 高频轰炸 | 被封 IP | 保持 ≥1s；批量任务调大 |
+| 用 `launch_persistent_context` 让人在里面登录 | 登录点击无反应、CDP 崩、账号被标记 | 原生浏览器 + 固定端口，人登录后脚本冷附着 |
+| 同时驱动两个受控浏览器 | patchright driver 崩（`Node.js` 报错后全部超时） | 一个 profile 一个端口，串行使用 |
+| `taskkill /IM msedge.exe` 清场 | 连用户自己的浏览器一起杀掉 | 按 `--user-data-dir` 精确杀 profile 进程 |
+| 把 cookie / `storage_state` 落盘或入包 | 凭据外泄（本项目曾随分享包误发） | 登录态只留在 profile 目录，并纳入排除表 |
+| 命中「PC频控页 / 京东验证」继续重试 | 频控升级、登录态失效 | 当天停手，改路径或换出口 IP |
 
 ---
 
@@ -251,7 +283,8 @@ python <SKILL_DIR>/scripts/fetch.py --urls-file urls.txt [选项]
 | `site_profiles.json` | **站点画像**——每个域名"上次走通的层级"，下次直接从该层起步 |
 | `latency_baseline.json` | **耗时基线**——按 `域名\|层级` 记录历史耗时，用于判断"相对变慢" |
 | `fetch_history.jsonl` | 抓取历史（不含正文），便于回溯 |
-| `profiles/patchright/` | patchright 持久化配置目录（保留登录态） |
+| `profiles/patchright/` | patchright 持久化配置目录（保留登录态；**不得入包/入库**） |
+| `profiles/<平台>_profile/` | 原生浏览器登录态目录（淘宝/京东/拼多多/抖音各一份，一账号一目录；**不得入包/入库**） |
 | `mp_capture/<时间戳>/` | W2 抓包工作区（addon + 脱敏后的 `api.jsonl`） |
 | `mp_automator/` | W1 自动化脚本工作区（Node 项目） |
 
@@ -259,6 +292,11 @@ python <SKILL_DIR>/scripts/fetch.py --urls-file urls.txt [选项]
 
 ## 变更记录
 
+- **2.1.0**：新增「登录态接管」章节与 `references/login-state.md`（实测：淘宝/天猫、京东、拼多多、抖音商城）。
+  核心变更：**登录只能由人在原生 msedge（`--remote-debugging-port` + `--user-data-dir`）里完成，脚本登录后 `connect_over_cdp` 冷附着**；
+  铁律新增第 13 条与 5 条负向规则（自动化窗口登录无效、双浏览器崩溃、按 profile 精确杀进程、cookie 不入包、频控页停手）；
+  补「登录态不免疫频控」「挂起页拖垮 CDP 握手」「Singleton* 恢复步骤」「关键 cookie 名判据」四组可操作细节；
+  状态文件表区分 patchright profile 与各平台原生 profile，并明确两者都不得进入交付包。
 - **2.0.1**：管道/重定向下不再因 GBK 控制台抛 `UnicodeEncodeError`（`_common._ensure_utf8_stdout()`，独立脚本 `stealth_check.py`/`detect.py` 各自内联）；
   `doctor.py` 对 T1 chrome 通道改做真实启动探测（临时 profile + UA + close），失败时明确提示“抓取自动回退 patchright 自带 Chromium，结果标 `degraded`”；
   `tiers.py` 回退时按通道分离 profile 目录（避免 chrome 残留 SingletonLock 让回退继续 0x5）并在结果里写 `degraded/degraded_reason`；
